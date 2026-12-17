@@ -62,6 +62,8 @@ jobs:
       - name: Collect build status
         id: report
         run: |
+          echo "Commit: $(git log -1 --format='%h %ad %s' --date=iso)"
+          grep -m1 "script version" scripts/bioc_build_status.R || echo "WARNING: old script version"
           Rscript scripts/bioc_build_status.R packages.txt \
             bioc-build-report.md bioc-build-report.json
           cat bioc-build-report.md >> "$GITHUB_STEP_SUMMARY"

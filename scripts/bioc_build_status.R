@@ -19,6 +19,15 @@ suppressPackageStartupMessages({
     library(dplyr)
 })
 
+message("bioc_build_status.R, script version 2026-12-17.3")
+## BiocBuildReporter prints "Using cached table ..." for every call; silence it
+## whether it is emitted via message() or cat()
+quiet <- function(expr) {
+    res <- NULL
+    invisible(capture.output(res <- suppressMessages(expr)))
+    res
+}
+
 args <- commandArgs(trailingOnly = TRUE)
 pkg_file <- if (length(args) >= 1) args[1] else "packages.txt"
 out_md <- if (length(args) >= 2) args[2] else "bioc-build-report.md"
@@ -45,7 +54,7 @@ read_url <- function(url) {
 
 ## ---- branches ---------------------------------------------------------------
 ## c("devel", "RELEASE_X_Y"); path on checkResults: "devel" / "release"
-branches <- tryCatch(get_latest_branches(), error = function(e) {
+branches <- tryCatch(quiet(get_latest_branches()), error = function(e) {
     message("get_latest_branches() failed: ", conditionMessage(e))
     NULL
 })
@@ -64,7 +73,7 @@ bioc_version <- function(b) {
 ## ---- status: BiocBuildReporter --------------------------------------------
 status_bbr <- function(branch) {
     res <- lapply(pkgs, function(p) {
-        r <- suppressMessages(get_package_build_results(p, branch = branch))
+        r <- quiet(get_package_build_results(p, branch = branch))
         if (is.null(r) || !nrow(r)) return(NULL)
         as.data.frame(r)[, c("package", "node", "stage", "version",
                              "status", "endedat")]
@@ -152,7 +161,7 @@ if (is.null(branches)) branches <- c("RELEASE", "devel")
 branches <- c(grep("^RELEASE", branches, value = TRUE), "devel")
 ## refresh the locally cached parquet files once per run
 bbr_ok <- tryCatch({
-    suppressMessages({
+    quiet({
         get_bbs_table("build_summary", updateLocal = TRUE)
         get_bbs_table("info", updateLocal = TRUE)
     })
