@@ -18,10 +18,40 @@ failing test) with a link to the full log.
    at 06:00 UTC and can also be started manually. It:
    - shows the report on the workflow run page (job summary) and stores it
      as an artifact;
-   - **opens one issue** labelled `bioc-build-errors` when there are errors,
-     updates it on every run where errors remain (watchers get a GitHub
-     notification) and **closes it automatically** once everything is fixed;
+   - records the run in the **error history** (`history/`, see below) and
+     commits it to the repository;
+   - **opens one issue** labelled `bioc-build-errors` when there are errors.
+     Its description is updated on every run. A **comment is added only when
+     errors appear or are fixed**, listing what is new, fixed and still
+     failing. The issue **closes automatically** once everything is fixed;
    - optionally sends an **e-mail** and/or posts to **Microsoft Teams**.
+
+## Error history
+
+`scripts/update_history.py` (Python standard library only, used by both
+workflows) maintains two CSV files that are committed by the workflow:
+
+| File | One row per | Columns |
+|------|-------------|---------|
+| `history/runs.csv` | workflow run | `run_time`, `n_errors`, `n_new`, `n_fixed`, `run_url` |
+| `history/errors.csv` | error per run | `run_time`, `branch`, `bioc_version`, `package`, `version`, `host`, `stage`, `status`, `first_seen`, `error` |
+
+An error is identified by BioC version, package, builder and stage, and is
+compared with the previous run: errors that were missing before are *new*,
+errors that disappeared are *fixed*. `first_seen` is the date on which an
+error started its current uninterrupted run of failures. `error` holds the
+first error line from the log. Example analysis in R:
+
+```r
+runs <- read.csv("history/runs.csv")
+err  <- read.csv("history/errors.csv")
+## how many days each package/builder/stage has been failing
+aggregate(run_time ~ package + host + stage + first_seen, err,
+          function(x) length(unique(substr(x, 1, 10))))
+```
+
+The first run has no previous run to compare with, so it lists all current
+errors as new.
 
 ## Setup
 
@@ -29,7 +59,9 @@ failing test) with a link to the full log.
    keeping the folder structure (`.github/workflows/...`, `scripts/...`,
    `packages.txt`).
 2. Under *Settings → Actions → General → Workflow permissions*, select
-   **Read and write permissions** so the workflow can create issues.
+   **Read and write permissions** so the workflow can create issues and
+   commit the history files. If the default branch is protected, allow
+   `github-actions[bot]` to push to it.
 3. Click *Watch* on the repository, or use *Custom → Issues*, to receive the
    issue notifications.
 4. Run it once: *Actions → Bioconductor build status → Run workflow*.

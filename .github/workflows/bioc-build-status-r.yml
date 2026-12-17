@@ -9,12 +9,12 @@ on:
   workflow_dispatch:
 
 permissions:
-  contents: read
+  contents: write   # commit history/*.csv
   issues: write
 
 concurrency:
   group: bioc-build-status
-  cancel-in-progress: true
+  cancel-in-progress: false
 
 env:
   ISSUE_LABEL: bioc-build-errors
@@ -68,6 +68,24 @@ jobs:
             bioc-build-report.md bioc-build-report.json
           cat bioc-build-report.md >> "$GITHUB_STEP_SUMMARY"
 
+      - name: Update error history
+        id: history
+        env:
+          RUN_URL: ${{ github.server_url }}/${{ github.repository }}/actions/runs/${{ github.run_id }}
+        run: |
+          python3 scripts/update_history.py bioc-build-report.json \
+            --history-dir history --out changes.md --run-url "$RUN_URL"
+          cat changes.md >> "$GITHUB_STEP_SUMMARY"
+          git config user.name "github-actions[bot]"
+          git config user.email "41898282+github-actions[bot]@users.noreply.github.com"
+          git add history
+          git commit -q -m "Build error history $(date -u '+%F %H:%M')"
+          for i in 1 2 3; do
+            git pull -q --rebase && git push -q && exit 0
+            sleep 10
+          done
+          echo "::warning::could not push the history files"
+
       - name: Upload report
         uses: actions/upload-artifact@v4
         with:
@@ -75,20 +93,28 @@ jobs:
           path: |
             bioc-build-report.md
             bioc-build-report.json
+            changes.md
 
       - name: Open or update issue
         if: steps.report.outputs.has_errors == 'true'
         env:
           GH_TOKEN: ${{ secrets.GITHUB_TOKEN }}
+          CHANGED: ${{ steps.history.outputs.changed }}
         run: |
           gh label create "$ISSUE_LABEL" --color B60205 --force >/dev/null
-          head -c 60000 bioc-build-report.md > issue-body.md
+          # body = latest changes + full report (edited silently, no notification)
+          { cat changes.md; echo; echo "---"; echo; cat bioc-build-report.md; } \
+            | head -c 60000 > issue-body.md
           num=$(gh issue list --label "$ISSUE_LABEL" --state open --json number --jq '.[0].number')
           if [ -z "$num" ]; then
             gh issue create --title "$ISSUE_TITLE" --label "$ISSUE_LABEL" --body-file issue-body.md
           else
             gh issue edit "$num" --body-file issue-body.md
-            gh issue comment "$num" --body "Report updated: ${{ steps.report.outputs.n_errors }} error(s). Run: ${{ github.server_url }}/${{ github.repository }}/actions/runs/${{ github.run_id }}"
+            # comment (= notification) only if errors appeared or disappeared
+            if [ "$CHANGED" = "true" ]; then
+              head -c 60000 changes.md > comment.md
+              gh issue comment "$num" --body-file comment.md
+            fi
           fi
 
       - name: Close issue when everything is fixed
@@ -96,8 +122,10 @@ jobs:
         env:
           GH_TOKEN: ${{ secrets.GITHUB_TOKEN }}
         run: |
+          { echo "All monitored packages build without errors again."; echo; cat changes.md; } \
+            | head -c 60000 > comment.md
           for num in $(gh issue list --label "$ISSUE_LABEL" --state open --json number --jq '.[].number'); do
-            gh issue close "$num" --comment "All monitored packages build without errors again."
+            gh issue close "$num" --comment "$(cat comment.md)"
           done
 
       - name: Send e-mail

@@ -19,7 +19,7 @@ suppressPackageStartupMessages({
     library(dplyr)
 })
 
-message("bioc_build_status.R, script version 2026-12-17.3")
+message("bioc_build_status.R, script version 2026-12-17.4")
 ## BiocBuildReporter prints "Using cached table ..." for every call; silence it
 ## whether it is emitted via message() or cat()
 quiet <- function(expr) {
@@ -199,7 +199,10 @@ for (b in branches) {
             problems[[length(problems) + 1]] <- c(
                 list(package = bad$package[i], host = bad$node[i],
                      stage = unname(STAGES[bad$stage[i]]),
-                     status = bad$status[i]), d)
+                     status = bad$status[i],
+                     version = if ("version" %in% names(bad) &&
+                                   !is.na(bad$version[i]))
+                                   as.character(bad$version[i]) else ""), d)
         }
     }
     result[[path]] <- list(branch = b, bioc_version = bioc_version(b),
@@ -289,9 +292,9 @@ json_escape <- function(x) {
 probs <- unlist(lapply(result, function(e) lapply(e$problems, function(p)
     sprintf(paste0("{\"branch\":\"%s\",\"bioc_version\":\"%s\",\"package\":\"%s\",",
                    "\"host\":\"%s\",\"stage\":\"%s\",\"status\":\"%s\",\"url\":\"%s\",",
-                   "\"excerpt\":\"%s\"}"),
+                   "\"version\":\"%s\",\"excerpt\":\"%s\"}"),
             e$branch, e$bioc_version, p$package, p$host, p$stage, p$status,
-            p$url, json_escape(p$excerpt)))))
+            p$url, json_escape(p$version), json_escape(p$excerpt)))))
 writeLines(paste0("{\"problems\":[", paste(probs, collapse = ","), "]}"), out_json)
 
 n_err <- length(probs)
