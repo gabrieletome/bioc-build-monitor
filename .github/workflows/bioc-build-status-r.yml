@@ -1,0 +1,137 @@
+# R / BiocBuildReporter variant of the build monitor.
+# Keep EITHER this file OR bioc-build-status.yml (Python) in your repository,
+# otherwise you get two runs (and two issue updates) per day.
+name: Bioconductor build status (R)
+
+on:
+  schedule:
+    - cron: "0 6 * * *"
+  workflow_dispatch:
+
+permissions:
+  contents: read
+  issues: write
+
+concurrency:
+  group: bioc-build-status
+  cancel-in-progress: true
+
+env:
+  ISSUE_LABEL: bioc-build-errors
+  ISSUE_TITLE: "Bioconductor build errors"
+
+jobs:
+  status:
+    runs-on: ubuntu-latest
+    env:
+      SMTP_SERVER: ${{ secrets.SMTP_SERVER }}
+      TEAMS_WEBHOOK_URL: ${{ secrets.TEAMS_WEBHOOK_URL }}
+      # make a source build of arrow (if ever needed) include S3 support,
+      # which BiocBuildReporter needs to read the parquet files
+      NOT_CRAN: "true"
+      LIBARROW_MINIMAL: "false"
+    steps:
+      - uses: actions/checkout@v4
+
+      # Public Posit Package Manager = precompiled Linux binaries (arrow!)
+      - uses: r-lib/actions/setup-r@v2
+        with:
+          r-version: release
+          use-public-rspm: true
+
+      - name: Cache R packages
+        uses: actions/cache@v4
+        with:
+          path: ${{ env.R_LIBS_USER }}
+          key: r-${{ runner.os }}-bbr-${{ hashFiles('.github/workflows/bioc-build-status-r.yml') }}-${{ github.run_id }}
+          restore-keys: r-${{ runner.os }}-bbr-${{ hashFiles('.github/workflows/bioc-build-status-r.yml') }}-
+
+      - name: Install BiocBuildReporter
+        shell: Rscript {0}
+        run: |
+          if (!requireNamespace("BiocManager", quietly = TRUE))
+              install.packages("BiocManager")
+          pkgs <- c("BiocBuildReporter", "dplyr")
+          # always (re)install so BiocBuildReporter stays current; the cache
+          # makes this fast when nothing changed
+          BiocManager::install(pkgs, ask = FALSE, update = TRUE, force = TRUE)
+          if (!arrow::arrow_with_s3())
+              warning("arrow has no S3 support: the script will fall back ",
+                      "to BUILD_STATUS_DB.txt")
+
+      - name: Collect build status
+        id: report
+        run: |
+          Rscript scripts/bioc_build_status.R packages.txt \
+            bioc-build-report.md bioc-build-report.json
+          cat bioc-build-report.md >> "$GITHUB_STEP_SUMMARY"
+
+      - name: Upload report
+        uses: actions/upload-artifact@v4
+        with:
+          name: bioc-build-report
+          path: |
+            bioc-build-report.md
+            bioc-build-report.json
+
+      - name: Open or update issue
+        if: steps.report.outputs.has_errors == 'true'
+        env:
+          GH_TOKEN: ${{ secrets.GITHUB_TOKEN }}
+        run: |
+          gh label create "$ISSUE_LABEL" --color B60205 --force >/dev/null
+          head -c 60000 bioc-build-report.md > issue-body.md
+          num=$(gh issue list --label "$ISSUE_LABEL" --state open --json number --jq '.[0].number')
+          if [ -z "$num" ]; then
+            gh issue create --title "$ISSUE_TITLE" --label "$ISSUE_LABEL" --body-file issue-body.md
+          else
+            gh issue edit "$num" --body-file issue-body.md
+            gh issue comment "$num" --body "Report updated: ${{ steps.report.outputs.n_errors }} error(s). Run: ${{ github.server_url }}/${{ github.repository }}/actions/runs/${{ github.run_id }}"
+          fi
+
+      - name: Close issue when everything is fixed
+        if: steps.report.outputs.has_errors == 'false'
+        env:
+          GH_TOKEN: ${{ secrets.GITHUB_TOKEN }}
+        run: |
+          for num in $(gh issue list --label "$ISSUE_LABEL" --state open --json number --jq '.[].number'); do
+            gh issue close "$num" --comment "All monitored packages build without errors again."
+          done
+
+      - name: Send e-mail
+        if: steps.report.outputs.has_errors == 'true' && env.SMTP_SERVER != ''
+        uses: dawidd6/action-send-mail@v3
+        with:
+          server_address: ${{ secrets.SMTP_SERVER }}
+          server_port: ${{ secrets.SMTP_PORT }}
+          username: ${{ secrets.SMTP_USERNAME }}
+          password: ${{ secrets.SMTP_PASSWORD }}
+          subject: "Bioconductor build errors: ${{ steps.report.outputs.n_errors }} problem(s)"
+          to: ${{ secrets.MAIL_TO }}
+          from: Bioconductor build monitor <${{ secrets.SMTP_USERNAME }}>
+          html_body: file://bioc-build-report.md
+          convert_markdown: true
+          attachments: bioc-build-report.md
+
+      - name: Post to Teams
+        if: steps.report.outputs.has_errors == 'true' && env.TEAMS_WEBHOOK_URL != ''
+        env:
+          RUN_URL: ${{ github.server_url }}/${{ github.repository }}/actions/runs/${{ github.run_id }}
+        run: |
+          python3 - <<'EOF'
+          import json, os, urllib.request
+          rep = json.load(open("bioc-build-report.json"))
+          lines = [f"- **{p['package']}** ({p['branch']}, BioC {p['bioc_version']}): "
+                   f"{p['stage']} {p['status']} on {p['host']} - [log]({p['url']})"
+                   for p in rep["problems"]]
+          text = ("**Bioconductor build errors**\n\n" + "\n".join(lines) +
+                  f"\n\n[Full report]({os.environ['RUN_URL']})")
+          body = {"type": "message", "attachments": [{
+              "contentType": "application/vnd.microsoft.card.adaptive",
+              "content": {"type": "AdaptiveCard", "version": "1.4",
+                          "body": [{"type": "TextBlock", "text": text, "wrap": True}]}}]}
+          req = urllib.request.Request(os.environ["TEAMS_WEBHOOK_URL"],
+                                       data=json.dumps(body).encode(),
+                                       headers={"Content-Type": "application/json"})
+          urllib.request.urlopen(req, timeout=30)
+          EOF

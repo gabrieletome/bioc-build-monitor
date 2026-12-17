@@ -1,0 +1,121 @@
+name: Bioconductor build status
+
+on:
+  schedule:
+    # The software build reports are published daily (except Sundays) around
+    # 15:30-16:30 UTC. Run every morning (Europe) to pick up the latest report.
+    - cron: "0 6 * * *"
+  workflow_dispatch:
+
+permissions:
+  contents: read
+  issues: write
+
+concurrency:
+  group: bioc-build-status
+  cancel-in-progress: true
+
+env:
+  ISSUE_LABEL: bioc-build-errors
+  ISSUE_TITLE: "Bioconductor build errors"
+
+jobs:
+  status:
+    runs-on: ubuntu-latest
+    env:
+      # Optional notification channels; steps below are skipped if empty.
+      SMTP_SERVER: ${{ secrets.SMTP_SERVER }}
+      TEAMS_WEBHOOK_URL: ${{ secrets.TEAMS_WEBHOOK_URL }}
+    steps:
+      - uses: actions/checkout@v4
+
+      - uses: actions/setup-python@v5
+        with:
+          python-version: "3.12"
+
+      - name: Collect build status
+        id: report
+        run: |
+          python scripts/bioc_build_status.py \
+            --packages packages.txt \
+            --versions release devel \
+            --out-md bioc-build-report.md \
+            --out-json bioc-build-report.json
+          cat bioc-build-report.md >> "$GITHUB_STEP_SUMMARY"
+
+      - name: Upload report
+        uses: actions/upload-artifact@v4
+        with:
+          name: bioc-build-report
+          path: |
+            bioc-build-report.md
+            bioc-build-report.json
+
+      # One issue is kept open while there are errors; it is updated daily
+      # (GitHub notifies watchers) and closed automatically once all is OK.
+      - name: Open or update issue
+        if: steps.report.outputs.has_errors == 'true'
+        env:
+          GH_TOKEN: ${{ secrets.GITHUB_TOKEN }}
+        run: |
+          gh label create "$ISSUE_LABEL" --color B60205 --force >/dev/null
+          # GitHub issue bodies are limited to 65536 characters
+          head -c 60000 bioc-build-report.md > issue-body.md
+          num=$(gh issue list --label "$ISSUE_LABEL" --state open --json number --jq '.[0].number')
+          if [ -z "$num" ]; then
+            gh issue create --title "$ISSUE_TITLE" --label "$ISSUE_LABEL" --body-file issue-body.md
+          else
+            gh issue edit "$num" --body-file issue-body.md
+            gh issue comment "$num" --body "Report updated: ${{ steps.report.outputs.n_errors }} error(s). See the issue description or run ${{ github.server_url }}/${{ github.repository }}/actions/runs/${{ github.run_id }}"
+          fi
+
+      - name: Close issue when everything is fixed
+        if: steps.report.outputs.has_errors == 'false'
+        env:
+          GH_TOKEN: ${{ secrets.GITHUB_TOKEN }}
+        run: |
+          for num in $(gh issue list --label "$ISSUE_LABEL" --state open --json number --jq '.[].number'); do
+            gh issue close "$num" --comment "All monitored packages build without errors again."
+          done
+
+      # ---- Optional: e-mail (set the SMTP_* secrets to enable) -------------
+      - name: Send e-mail
+        if: steps.report.outputs.has_errors == 'true' && env.SMTP_SERVER != ''
+        uses: dawidd6/action-send-mail@v3
+        with:
+          server_address: ${{ secrets.SMTP_SERVER }}
+          server_port: ${{ secrets.SMTP_PORT }}
+          username: ${{ secrets.SMTP_USERNAME }}
+          password: ${{ secrets.SMTP_PASSWORD }}
+          subject: "Bioconductor build errors: ${{ steps.report.outputs.n_errors }} problem(s)"
+          to: ${{ secrets.MAIL_TO }}
+          from: Bioconductor build monitor <${{ secrets.SMTP_USERNAME }}>
+          html_body: file://bioc-build-report.md
+          convert_markdown: true
+          attachments: bioc-build-report.md
+
+      # ---- Optional: Microsoft Teams (set TEAMS_WEBHOOK_URL to enable) -----
+      - name: Post to Teams
+        if: steps.report.outputs.has_errors == 'true' && env.TEAMS_WEBHOOK_URL != ''
+        env:
+          RUN_URL: ${{ github.server_url }}/${{ github.repository }}/actions/runs/${{ github.run_id }}
+        run: |
+          python - <<'EOF'
+          import json, os, urllib.request
+          rep = json.load(open("bioc-build-report.json"))
+          lines = []
+          for v, e in rep["versions"].items():
+              for p in e["problems"]:
+                  lines.append(f"- **{p['package']}** ({v}, BioC {e['bioc_version']}): "
+                               f"{p['stage']} {p['status']} on {p['host']} - [log]({p['url']})")
+          text = ("**Bioconductor build errors**\n\n" + "\n".join(lines) +
+                  f"\n\n[Full report]({os.environ['RUN_URL']})")
+          body = {"type": "message", "attachments": [{
+              "contentType": "application/vnd.microsoft.card.adaptive",
+              "content": {"type": "AdaptiveCard", "version": "1.4",
+                          "body": [{"type": "TextBlock", "text": text, "wrap": True}]}}]}
+          req = urllib.request.Request(os.environ["TEAMS_WEBHOOK_URL"],
+                                       data=json.dumps(body).encode(),
+                                       headers={"Content-Type": "application/json"})
+          urllib.request.urlopen(req, timeout=30)
+          EOF
