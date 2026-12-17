@@ -1,6 +1,4 @@
 # R / BiocBuildReporter variant of the build monitor.
-# Keep EITHER this file OR bioc-build-status.yml (Python) in your repository,
-# otherwise you get two runs (and two issue updates) per day.
 name: Bioconductor build status (R)
 
 on:
