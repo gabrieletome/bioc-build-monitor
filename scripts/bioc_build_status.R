@@ -127,7 +127,12 @@ excerpt <- function(log, stage, n) {
             return(paste(block, collapse = "\n"))
         }
     }
-    idx <- grep("(^|\\s)(ERROR|Error)\\b", log, perl = TRUE)[1]
+    ## install/build: prefer the actual error (vignette chunk, missing
+    ## dependency) over the "* creating vignettes ... ERROR" line, which is
+    ## often followed by hundreds of progress lines (e.g. quarto)
+    idx <- grep("^Quitting from|^Error|^ERROR:|^\\s*! ", log, perl = TRUE)[1]
+    if (is.na(idx))
+        idx <- grep("(^|\\s)(ERROR|Error)\\b", log, perl = TRUE)[1]
     if (!is.na(idx))
         return(paste(log[max(1, idx - 5):min(length(log), idx + n - 1)],
                      collapse = "\n"))
