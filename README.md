@@ -33,8 +33,8 @@ workflows) maintains two CSV files that are committed by the workflow:
 
 | File | One row per | Columns |
 |------|-------------|---------|
-| `history/runs.csv` | workflow run | `run_time`, `n_errors`, `n_new`, `n_fixed`, `run_url` |
-| `history/errors.csv` | error per run | `run_time`, `branch`, `bioc_version`, `package`, `version`, `host`, `stage`, `status`, `first_seen`, `error` |
+| `history/runs.csv` | workflow run | `run`, `run_time`, `n_errors`, `n_new`, `n_fixed`, `run_url` |
+| `history/errors.csv` | error per run | `run`, `run_time`, `branch`, `bioc_version`, `package`, `version`, `host`, `stage`, `status`, `first_seen`, `error` |
 
 An error is identified by BioC version, package, builder and stage, and is
 compared with the previous run: errors that were missing before are *new*,

@@ -19,7 +19,7 @@ suppressPackageStartupMessages({
     library(dplyr)
 })
 
-message("bioc_build_status.R, script version 2026-12-17.4")
+message("bioc_build_status.R, script version 2026-12-17.5")
 ## BiocBuildReporter prints "Using cached table ..." for every call; silence it
 ## whether it is emitted via message() or cat()
 quiet <- function(expr) {
@@ -284,10 +284,16 @@ writeLines(md, out_md)
 
 ## ---- json + GitHub outputs --------------------------------------------------
 json_escape <- function(x) {
-    x <- gsub("\\\\", "\\\\\\\\", x)
-    x <- gsub("\"", "\\\\\"", x)
-    x <- gsub("\n", "\\\\n", x)
-    gsub("\t", "\\\\t", x)
+    x <- paste(as.character(x), collapse = "\n")
+    x <- iconv(x, "", "UTF-8", sub = "?")
+    x <- gsub("\033\\[[0-9;]*[A-Za-z]", "", x, useBytes = TRUE) # ANSI colours
+    x <- gsub("\r\n?", "\n", x, useBytes = TRUE)
+    x <- gsub("\\\\", "\\\\\\\\", x, useBytes = TRUE)
+    x <- gsub("\"", "\\\\\"", x, useBytes = TRUE)
+    x <- gsub("\n", "\\\\n", x, useBytes = TRUE)
+    x <- gsub("\t", "\\\\t", x, useBytes = TRUE)
+    ## drop any remaining control characters (invalid in JSON strings)
+    gsub("[\001-\037\177]", "", x, useBytes = TRUE)
 }
 probs <- unlist(lapply(result, function(e) lapply(e$problems, function(p)
     sprintf(paste0("{\"branch\":\"%s\",\"bioc_version\":\"%s\",\"package\":\"%s\",",

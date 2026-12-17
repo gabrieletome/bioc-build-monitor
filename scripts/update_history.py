@@ -23,8 +23,8 @@ import json
 import os
 import re
 
-RUN_FIELDS = ["run_time", "n_errors", "n_new", "n_fixed", "run_url"]
-ERR_FIELDS = ["run_time", "branch", "bioc_version", "package", "version",
+RUN_FIELDS = ["run", "run_time", "n_errors", "n_new", "n_fixed", "run_url"]
+ERR_FIELDS = ["run", "run_time", "branch", "bioc_version", "package", "version",
               "host", "stage", "status", "first_seen", "error"]
 # lines preferred as one-line error description
 ERR_LINE = re.compile(r"^(Error|ERROR:|Quitting from|! )")
@@ -32,8 +32,11 @@ ERR_LINE = re.compile(r"^(Error|ERROR:|Quitting from|! )")
 
 def load_problems(path):
     """Return a flat list of problems for both JSON layouts."""
-    with open(path) as fh:
-        rep = json.load(fh)
+    with open(path, encoding="utf-8", errors="replace") as fh:
+        txt = fh.read()
+    # tolerate raw control characters (e.g. \r, ANSI colour codes from logs)
+    txt = re.sub(r"\x1b\[[0-9;]*[A-Za-z]", "", txt)
+    rep = json.loads(txt, strict=False)
     out = []
     if "versions" in rep:                       # Python script layout
         for branch, e in rep["versions"].items():
@@ -46,7 +49,8 @@ def load_problems(path):
         lines = [l.strip() for l in (p.get("excerpt") or "").splitlines()
                  if l.strip()]
         hits = [l for l in lines if ERR_LINE.match(l)]
-        p["error"] = ((hits or lines or [""])[0])[:200]
+        err = ((hits or lines or [""])[0])[:200]
+        p["error"] = re.sub(r"[\x00-\x1f\x7f]", "", err)
         p.setdefault("version", "")
         p["version"] = p["version"] if p["version"] not in (None, "NA") else ""
         p["bioc_version"] = str(p.get("bioc_version") or "")
@@ -67,7 +71,8 @@ def read_csv(path):
 def append_csv(path, fields, rows):
     new = not os.path.exists(path)
     with open(path, "a", newline="") as fh:
-        w = csv.DictWriter(fh, fieldnames=fields, extrasaction="ignore")
+        w = csv.DictWriter(fh, fieldnames=fields, extrasaction="ignore",
+                           lineterminator="\n")
         if new:
             w.writeheader()
         w.writerows(rows)
@@ -97,9 +102,10 @@ def main():
     first_run = not runs
     prev = {}
     if runs:
-        last = runs[-1]["run_time"]
+        last = runs[-1]["run"]
         prev = {(r["bioc_version"], r["package"], r["host"], r["stage"]): r
-                for r in read_csv(errs_csv) if r["run_time"] == last}
+                for r in read_csv(errs_csv) if r["run"] == last}
+    run_no = int(runs[-1]["run"]) + 1 if runs else 1
 
     cur = {}
     for p in current:
@@ -113,10 +119,11 @@ def main():
     changed = bool(new or fixed)
 
     append_csv(runs_csv, RUN_FIELDS, [{
-        "run_time": now, "n_errors": len(cur), "n_new": len(new),
+        "run": run_no, "run_time": now, "n_errors": len(cur),
+        "n_new": len(new),
         "n_fixed": len(fixed), "run_url": a.run_url}])
     append_csv(errs_csv, ERR_FIELDS,
-               [dict(p, run_time=now) for p in cur.values()])
+               [dict(p, run=run_no, run_time=now) for p in cur.values()])
 
     md = [f"### Build status changes ({now} UTC)", ""]
     if first_run:
