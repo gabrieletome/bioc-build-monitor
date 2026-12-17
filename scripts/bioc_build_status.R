@@ -64,19 +64,30 @@ bioc_version <- function(b) {
 ## ---- status: BiocBuildReporter --------------------------------------------
 status_bbr <- function(branch) {
     res <- lapply(pkgs, function(p) {
-        r <- get_package_build_results(p, branch = branch)
+        r <- suppressMessages(get_package_build_results(p, branch = branch))
         if (is.null(r) || !nrow(r)) return(NULL)
         as.data.frame(r)[, c("package", "node", "stage", "version",
                              "status", "endedat")]
     })
     res <- do.call(rbind, res)
     if (is.null(res) || !nrow(res)) return(res)
+    n_raw <- nrow(res)
+    ## keep only the most recent result per package / builder / stage
+    res <- res[order(res$endedat, decreasing = TRUE), ]
+    res <- res[!duplicated(res[, c("package", "node", "stage")]), ]
+    n_dedup <- nrow(res)
     ## drop builders that are no longer part of the build (old results)
     newest <- max(res$endedat, na.rm = TRUE)
-    last_per_node <- tapply(res$endedat, res$node, max, na.rm = TRUE)
-    active <- names(last_per_node)[
-        difftime(newest, as.POSIXct(last_per_node, origin = "1970-01-01"),
-                 units = "days") <= stale_days]
+    last_per_node <- tapply(as.numeric(res$endedat), res$node, max, na.rm = TRUE)
+    age <- (as.numeric(newest) - last_per_node) / 86400
+    active <- names(age)[age <= stale_days]
+    message(sprintf(paste0("[%s] %d rows from BiocBuildReporter, %d after ",
+                           "de-duplication; newest result %s"),
+                    branch, n_raw, n_dedup, format(newest)))
+    message(paste(sprintf("[%s] builder %-12s last result %6.1f days before newest -> %s",
+                          branch, names(age), age,
+                          ifelse(age <= stale_days, "kept", "DROPPED (stale)")),
+                  collapse = "\n"))
     res[res$node %in% active, ]
 }
 
@@ -141,8 +152,10 @@ if (is.null(branches)) branches <- c("RELEASE", "devel")
 branches <- c(grep("^RELEASE", branches, value = TRUE), "devel")
 ## refresh the locally cached parquet files once per run
 bbr_ok <- tryCatch({
-    get_bbs_table("build_summary", updateLocal = TRUE)
-    get_bbs_table("info", updateLocal = TRUE)
+    suppressMessages({
+        get_bbs_table("build_summary", updateLocal = TRUE)
+        get_bbs_table("info", updateLocal = TRUE)
+    })
     TRUE
 }, error = function(e) {
     message("Could not load BiocBuildReporter tables: ", conditionMessage(e))
@@ -163,6 +176,9 @@ for (b in branches) {
     }
     problems <- list()
     if (!is.null(st) && nrow(st)) {
+        message(sprintf("[%s] source %s: %d status rows, %d ERROR/TIMEOUT", b,
+                        source, nrow(st), sum(st$status %in% PROBLEM)))
+        print(table(st$package, st$status))
         bad <- st[st$status %in% PROBLEM, ]
         for (i in seq_len(nrow(bad))) {
             d <- error_details(path, bad$package[i], bad$node[i], bad$stage[i])
