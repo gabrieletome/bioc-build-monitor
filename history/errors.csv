@@ -34,3 +34,20 @@ run,run_time,branch,bioc_version,package,version,host,stage,status,first_seen,er
 1,2026-12-17 11:31:23,devel,3.25,RmzTabM,1.1.3,kunpeng2,BUILD,ERROR,2026-12-17,Error in `value[[3L]]()`:
 1,2026-12-17 11:31:23,devel,3.25,ensembldb,2.39.0,kunpeng2,BUILD,ERROR,2026-12-17,Quitting from coordinate-mapping.Rmd:615-619 [pkp2-variant-pos-validate]
 1,2026-12-17 11:31:23,devel,3.25,MsBackendMetaboLights,1.9.0,nebbiolo1,CHECK,ERROR,2026-12-17,* checking examples ... ERROR
+2,2026-12-18 11:39:37,RELEASE_3_24,3.24,MsBackendMetabolomicsWorkbench,1.0.0,nebbiolo2,CHECK,ERROR,2026-12-18,Error:
+2,2026-12-18 11:39:37,RELEASE_3_24,3.24,MsBackendMassIVE,1.0.0,nebbiolo2,CHECK,ERROR,2026-12-18,Error:
+2,2026-12-18 11:39:37,RELEASE_3_24,3.24,RmzTabM,1.0.4,nebbiolo2,BUILD,ERROR,2026-12-17,Error in `value[[3L]]()`:
+2,2026-12-18 11:39:37,RELEASE_3_24,3.24,RmzTabM,1.0.3,lconway,BUILD,ERROR,2026-12-17,Error in `value[[3L]]()`:
+2,2026-12-18 11:39:37,RELEASE_3_24,3.24,MsBackendMassIVE,1.0.0,lconway,BUILD,ERROR,2026-12-18,Quitting from MsBackendMassIVE.Rmd:97-104 [unnamed-chunk-5]
+2,2026-12-18 11:39:37,RELEASE_3_24,3.24,RmzTabM,1.0.1,lconway,CHECK,ERROR,2026-12-17,Error:
+2,2026-12-18 11:39:37,RELEASE_3_24,3.24,RmzTabM,1.0.0,nebbiolo2,CHECK,ERROR,2026-12-17,Error(s) in re-building vignettes:
+2,2026-12-18 11:39:37,devel,3.25,MsBackendMassIVE,1.1.0,nebbiolo1,CHECK,ERROR,2026-12-18,Error:
+2,2026-12-18 11:39:37,devel,3.25,RmzTabM,1.1.4,nebbiolo1,BUILD,ERROR,2026-12-17,Error in `value[[3L]]()`:
+2,2026-12-18 11:39:37,devel,3.25,RmzTabM,1.1.4,kjohnson3,BUILD,ERROR,2026-12-17,ERROR: dependency ‘data.table’ is not available for package ‘RmzTabM’
+2,2026-12-18 11:39:37,devel,3.25,MsBackendMetabolomicsWorkbench,1.1.0,kjohnson3,BUILD,ERROR,2026-12-18,"ERROR: dependencies ‘Spectra’, ‘archive’ are not available for package ‘MsBackendMetabolomicsWorkbench’"
+2,2026-12-18 11:39:37,devel,3.25,MsBackendMassIVE,1.1.0,kjohnson3,BUILD,ERROR,2026-12-18,ERROR: dependency ‘Spectra’ is not available for package ‘MsBackendMassIVE’
+2,2026-12-18 11:39:37,devel,3.25,RmzTabM,1.1.4,kjohnson3,INSTALL,ERROR,2026-12-17,ERROR: dependency ‘data.table’ is not available for package ‘RmzTabM’
+2,2026-12-18 11:39:37,devel,3.25,MsBackendMassIVE,1.1.0,kjohnson3,INSTALL,ERROR,2026-12-18,ERROR: dependency ‘Spectra’ is not available for package ‘MsBackendMassIVE’
+2,2026-12-18 11:39:37,devel,3.25,MsBackendMetabolomicsWorkbench,1.1.0,kjohnson3,INSTALL,ERROR,2026-12-18,"ERROR: dependencies ‘Spectra’, ‘archive’ are not available for package ‘MsBackendMetabolomicsWorkbench’"
+2,2026-12-18 11:39:37,devel,3.25,MsBackendMetabolomicsWorkbench,1.1.0,kunpeng2,CHECK,TIMEOUT,2026-12-18,* checking for sufficient/correct file permissions ... OK
+2,2026-12-18 11:39:37,devel,3.25,MsBackendMassIVE,1.1.0,kunpeng2,CHECK,ERROR,2026-12-18,Error:
