@@ -1,10 +1,4 @@
 # Bioconductor packages to monitor (one per line, '#' starts a comment)
-ensembldb
-Spectra
-SpectraStash
-MsStash
-MsExperimentStash
-MsExperiment
-CompoundDb
-MsBackendMetaboLights
+MsBackendMassIVE
+MsBackendMetabolomicsWorkbench
 RmzTabM
