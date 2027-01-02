@@ -15,3 +15,4 @@ run,run_time,n_errors,n_new,n_fixed,run_url
 14,2026-12-30 13:38:21,11,0,2,https://github.com/gabrieletome/bioc-build-monitor/actions/runs/52761358836
 15,2026-12-31 13:52:21,11,0,0,https://github.com/gabrieletome/bioc-build-monitor/actions/runs/52976400027
 16,2027-01-01 14:28:57,12,1,0,https://github.com/gabrieletome/bioc-build-monitor/actions/runs/53151802825
+17,2027-01-02 12:59:01,12,1,1,https://github.com/gabrieletome/bioc-build-monitor/actions/runs/53300543116
